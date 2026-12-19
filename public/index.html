@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python Version Manager</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%2790%27 font-size=%2790%27%3E%F0%9F%90%8D%3C/text%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:13px "Segoe UI",system-ui,sans-serif;background:#f0f0f0;color:#1a1a1a}
+#app{display:flex;flex-direction:column;height:100vh;padding:8px;gap:8px}
+code,.mono{font-family:Consolas,"Cascadia Mono",monospace}
+button{font:inherit;padding:5px 12px;border:1px solid #adadad;background:#e1e1e1;border-radius:3px;cursor:pointer}
+button:hover:not(:disabled){background:#e9f2fb;border-color:#0078d7}
+button:disabled{color:#8a8a8a;background:#e6e6e6;border-color:#cfcfcf;cursor:default}
+button.go{background:#0078d7;border-color:#0067b8;color:#fff}
+button.go:hover:not(:disabled){background:#1a86dc}
+button.sm{padding:2px 9px;font-size:12px}
+input[type=text],select{font:inherit;padding:4px 6px;border:1px solid #adadad;border-radius:3px;background:#fff}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.mgr{font-size:12px;color:#444}
+.ok{color:#1a7f37}.warn{color:#c25700}.bad{color:#c0392b}.muted{color:#777}
+.warnbox{background:#fff4d6;border:1px solid #e5c76b;padding:5px 9px;font-size:12px;border-radius:3px}
+/* tree table */
+.tablewrap{flex:3;min-height:120px;overflow:auto;background:#fff;border:1px solid #adadad}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:sticky;top:0;background:#f7f7f7;border-bottom:1px solid #adadad;border-right:1px solid #ddd;padding:6px;font-weight:600;text-align:center}
+td{padding:4px 6px;border-bottom:1px solid #f0f0f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+td:first-child{text-align:left}
+td.loc{text-align:left;color:#666;font-size:12px}
+tr.py td{background:#eef3fb;font-weight:600;cursor:pointer}
+tr.pkg td:first-child{padding-left:42px}
+tr.sel td{background:#0078d7!important;color:#fff!important}
+tr:not(.sel):hover td{background:#e7f0fb}
+.tg{display:inline-block;width:16px;color:#555}
+tr.sel .tg{color:#fff}
+/* info strip */
+.info{background:#fff;border:1px solid #adadad;padding:8px 10px;display:grid;gap:6px}
+.info .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.info .lbl{color:#666;min-width:78px}
+.info code{background:#f3f3f3;border:1px solid #e0e0e0;padding:2px 7px;border-radius:3px}
+.hint{color:#777}
+/* terminal */
+.termbox{flex:2;min-height:110px;display:flex;flex-direction:column;border:1px solid #adadad;padding:0;margin:0}
+.termbox legend{padding:0 4px;margin-left:8px;font-size:12px}
+#term{flex:1;overflow:auto;background:#0c0c0c;color:#ccc;padding:8px 10px;margin:0 4px 4px;font:12.5px/1.45 Consolas,monospace}
+.ln{white-space:pre-wrap;word-break:break-word}
+.ln.cmd{color:#4ec9b0}.ln.err{color:#f66}.ln.ok{color:#6a9955}
+#status{font-size:12px;padding:0 4px;display:flex;gap:8px;align-items:center}
+.spin{width:11px;height:11px;border:2px solid #ccc;border-top-color:#0078d7;border-radius:50%;display:inline-block;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;place-items:center;padding:16px;z-index:10}
+.ov.show{display:grid}
+.modal{background:#fff;border:1px solid #888;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.35);width:100%;max-width:640px;max-height:90vh;overflow:auto}
+.mh{padding:10px 14px;font-weight:600;border-bottom:1px solid #ddd;background:#f7f7f7}
+.mb{padding:12px 14px}
+.mf{padding:10px 14px;border-top:1px solid #ddd;display:flex;gap:8px;justify-content:flex-end;background:#f7f7f7;position:sticky;bottom:0}
+.step{margin-bottom:10px}
+.step pre{margin:4px 0 0;background:#0c0c0c;color:#ddd;padding:8px 10px;border-radius:3px;white-space:pre-wrap;word-break:break-all;font:12px Consolas,monospace}
+.list{height:230px;overflow:auto;border:1px solid #adadad;background:#fff;margin:8px 0}
+.item{padding:4px 8px;cursor:pointer;font:12.5px Consolas,monospace}
+.item:hover{background:#e7f0fb}.item.sel{background:#0078d7;color:#fff}
+.field{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.field b{min-width:70px}
+.toast{position:fixed;right:14px;top:14px;display:grid;gap:6px;z-index:20}
+.toast div{background:#333;color:#fff;padding:8px 12px;border-radius:3px;max-width:420px}
+.toast .err{background:#b3261e}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar mgr">
+    <span id="mgrs"></span>
+    <span class="sp"></span><span id="plat" class="muted"></span><span id="admin" class="warn"></span>
+  </div>
+
+  <div class="bar">
+    <button id="bScan">⟳ Scan / Check all</button>
+    <button id="bCore">Update core (selected)</button>
+    <button id="bPkgs">Update pip + packages (selected)</button>
+    <button id="bOne">Update selected package</button>
+    <button id="bAll">⬆ Update EVERYTHING</button>
+    <button id="bPath">Add to PATH</button>
+    <button id="bInst" class="go">+ Install Python version</button>
+  </div>
+
+  <div id="warn"></div>
+
+  <div class="tablewrap">
+    <table>
+      <colgroup><col style="width:30%"><col style="width:11%"><col style="width:11%"><col style="width:17%"><col style="width:12%"><col></colgroup>
+      <thead><tr><th>Python / Package</th><th>Installed</th><th>Latest</th><th>Status</th><th>PATH</th><th>Location</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+
+  <div class="info" id="info">
+    <div class="hint">Select a Python above to see where it is installed and the commands to run it.</div>
+  </div>
+
+  <fieldset class="termbox"><legend>Terminal</legend><div id="term"></div></fieldset>
+  <div id="status"><span id="stxt">Ready</span></div>
+</div>
+
+<!-- confirm commands -->
+<div class="ov" id="planOv"><div class="modal">
+  <div class="mh" id="planTitle"></div>
+  <div class="mb"><p style="margin-top:0">These exact commands will run, in order. <b>Nothing has run yet.</b></p>
+    <div id="planSteps"></div><div id="planNotes" class="muted"></div></div>
+  <div class="mf"><button id="planNo">Cancel</button><button id="planYes" class="go">Run</button></div>
+</div></div>
+
+<!-- install dialog -->
+<div class="ov" id="instOv"><div class="modal">
+  <div class="mh">Install Python version</div>
+  <div class="mb">
+    <div class="field"><b>Install</b><select id="iCat"><option value="python">Python (2.x and 3.x)</option><option value="anaconda">Anaconda</option><option value="miniconda">Miniconda</option></select></div>
+    <div class="field"><b>With</b><select id="iMgr"></select><span class="muted" id="iNote"></span></div>
+    <div class="field"><b>Filter</b><input type="text" id="iFilter" style="flex:1" placeholder="type to filter…"><span class="muted" id="iCount"></span></div>
+    <div class="list" id="iList"></div>
+    <div class="field"><span id="iVerBox" style="display:none"><b>Version</b> <select id="iVer"></select></span>
+      <label id="iPathBox" style="display:none"><input type="checkbox" id="iPath"> Add to PATH</label></div>
+  </div>
+  <div class="mf"><button id="iClose">Close</button><button id="iGo" class="go">Show command…</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const minor = (v) => (v.match(/\d+/g) || []).slice(0, 2).join('.');
+const cmpV = (a, b) => { const x = a.match(/\d+/g).map(Number), y = b.match(/\d+/g).map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+
+let S = { pythons: [], managers: {}, latest: {}, warnings: [], busy: false };
+const OPEN = new Set();
+let SEL = null;
+
+async function api(url, body) {
+  const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PM': '1' }, body: JSON.stringify(body) };
+  const r = await fetch(url, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function toast(m, k) { const d = document.createElement('div'); if (k) d.className = k; d.textContent = m; $('#toast').appendChild(d); setTimeout(() => d.remove(), 5000); }
+const copy = (t) => navigator.clipboard.writeText(t).then(() => toast('Copied'));
+
+/* ---------- live events ---------- */
+function addLine(e) {
+  const t = $('#term'), stick = t.scrollTop + t.clientHeight >= t.scrollHeight - 30;
+  const d = document.createElement('div'); d.className = 'ln ' + (e.tag || ''); d.textContent = e.text; t.appendChild(d);
+  while (t.childElementCount > 3000) t.firstChild.remove();
+  if (stick) t.scrollTop = t.scrollHeight;
+}
+const es = new EventSource('/api/events');
+es.addEventListener('backlog', (e) => JSON.parse(e.data).forEach(addLine));
+es.addEventListener('log', (e) => addLine(JSON.parse(e.data)));
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+es.addEventListener('busy', (e) => { const b = JSON.parse(e.data); S.busy = b.busy; S.task = b.task; renderStatus(); });
+
+/* ---------- helpers ---------- */
+const selPy = () => S.pythons.find((p) => p.key === (SEL || '').split('|')[0]);
+const selPkg = () => (SEL && SEL.includes('|') ? SEL.split('|').slice(1).join('|') : null);
+
+function coreStatus(p) {
+  if (p.kind === 'conda') return { t: 'Managed by conda', c: '' };
+  if (p.version.startsWith('2.')) return { t: 'End of life', c: '' };
+  const l = S.latest[minor(p.version)];
+  if (!l) return { t: 'No newer installer', c: '', latest: '—' };
+  return cmpV(l, p.version) > 0 ? { t: 'Core update available', c: 'warn', latest: l } : { t: 'Core up to date', c: 'ok', latest: l };
+}
+function pathStatus(p) {
+  const sc = p.path.python === 'Session' ? 'session only' : p.path.python === 'PATH' ? 'on PATH' : p.path.python;
+  if (p.path.python && p.path.scripts) return { t: '✔ ' + sc, c: 'ok', miss: false, tip: 'The Python folder' + (S.platform === 'win32' ? ' and Scripts are' : ' is') + ' on PATH' };
+  if (p.path.shims) return { t: '✔ ' + p.kind + ' shims', c: 'ok', miss: false, tip: 'available through ' + p.kind + ' shims' };
+  if (p.path.python) return { t: '⚠ no Scripts', c: 'warn', miss: true, tip: 'python.exe is on PATH but the Scripts folder is not' };
+  return { t: '✘ not on PATH', c: 'bad', miss: true, tip: S.platform === 'win32' ? 'Use the py launcher / full path, or click Add to PATH' : 'Use the full path, or click Add to PATH' };
+}
+function runner(p) { return { short: p.runCmd || null, full: `"${p.exe}"` }; }
+
+/* ---------- render ---------- */
+function render() {
+  const m = S.managers || {};
+  const HELP = { brew: 'https://brew.sh', pyenv: 'https://github.com/pyenv/pyenv#installation' };
+  const mg = (n, x) => `<b>${n}:</b> ` + (x.path ? `<span class="ok">✔ installed ${esc(x.version || '')}</span>`
+    : (S.platform === 'win32' ? `<span class="bad">✘ not installed</span> <button class="sm" data-mgr="${n}">Install ${n}…</button>`
+      : `<span class="bad">✘ not installed</span> <a href="${HELP[n]}" target="_blank" rel="noopener">how to install</a>`));
+  $('#mgrs').innerHTML = Object.keys(m).map((n) => mg(n, m[n])).join(' <span class="muted">|</span> ');
+  $('#plat').textContent = ({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[S.platform] || '') + (S.arch ? ' · ' + S.arch : '') + '  ';
+  $('#admin').textContent = S.admin ? (S.platform === 'win32' ? 'running as administrator' : 'running as root') : '';
+  $('#warn').innerHTML = (S.warnings || []).map((w) => `<div class="warnbox">⚠ ${esc(w)}</div>`).join('');
+
+  if (SEL && !S.pythons.some((p) => p.key === SEL.split('|')[0])) SEL = null;
+  let h = '';
+  for (const p of S.pythons) {
+    const st = coreStatus(p), ps = pathStatus(p), n = Object.keys(p.outdated).length, open = OPEN.has(p.key);
+    h += `<tr class="py ${SEL === p.key ? 'sel' : ''}" data-key="${esc(p.key)}">
+      <td class="${st.c}"><span class="tg">${open ? '▾' : '▸'}</span>${esc(p.label)} ${esc(p.version)}${p.kind !== 'system' && p.kind !== 'conda' ? ` [${esc(p.kind)}]` : ''}${p.isDefault ? ' ★' : ''}
+        <span style="font-weight:400">${p.checked ? (n ? `(${n} package update(s))` : '') : '(checking…)'}</span></td>
+      <td>${esc(p.version)}</td><td>${esc(st.latest || '—')}</td><td class="${st.c}">${esc(st.t)}</td>
+      <td class="${ps.c}" title="${esc(ps.tip)}">${esc(ps.t)}</td><td class="loc" title="${esc(p.exe)}">${esc(p.exe)}</td></tr>`;
+    if (open) {
+      const rows = [...p.pkgs].sort((a, b) => (!!p.outdated[b.name.toLowerCase()] - !!p.outdated[a.name.toLowerCase()]) || a.name.localeCompare(b.name));
+      if (p.pipMissing) h += `<tr class="pkg"><td class="bad" colspan="6">pip not found for this Python (Update pip + packages will install it)</td></tr>`;
+      for (const k of rows) {
+        const nv = p.outdated[k.name.toLowerCase()], id = p.key + '|' + k.name;
+        h += `<tr class="pkg ${SEL === id ? 'sel' : ''}" data-key="${esc(id)}"><td class="${nv ? 'warn' : 'ok'}">${esc(k.name)}</td>
+          <td>${esc(k.version)}</td><td>${esc(nv || k.version)}</td><td>${nv ? 'Update required' : 'Updated'}</td><td></td><td></td></tr>`;
+      }
+    }
+  }
+  $('#tb').innerHTML = h || `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">${S.busy ? 'Scanning…' : 'No Python found. Click “+ Install Python version”.'}</td></tr>`;
+  renderInfo(); renderStatus();
+}
+
+function renderStatus() {
+  $('#stxt').innerHTML = S.busy ? `<span class="spin"></span> ${esc(S.task || 'Working')} …` : 'Ready';
+  const busy = !!S.busy, p = selPy();
+  $('#bScan').disabled = busy; $('#bAll').disabled = busy;
+  $('#bCore').disabled = busy || !p; $('#bPkgs').disabled = busy || !p;
+  $('#bOne').disabled = busy || !selPkg();
+  $('#bPath').disabled = busy || !p || !pathStatus(p).miss;
+  $('#bInst').disabled = busy;
+}
+
+function renderInfo() {
+  const p = selPy(), el = $('#info');
+  const oldIn = $('#qPkg'), keepVal = oldIn ? oldIn.value : '', keepFocus = oldIn && document.activeElement === oldIn;
+  if (!p) { el.innerHTML = '<div class="hint">Select a Python above to see where it is installed and the commands to run it.</div>'; return; }
+  const r = runner(p), b = r.short || r.full, ps = pathStatus(p);
+  const cmds = [
+    ['Run', b], ['Install package', `${b} -m pip install <package>`],
+    ['Upgrade pip', `${b} -m pip install --upgrade pip`], ['Outdated', `${b} -m pip list --outdated`],
+  ];
+  el.innerHTML = `
+    <div class="row"><span class="lbl">Installed at</span><code>${esc(p.exe)}</code>
+      <button class="sm" data-copy="${esc(p.exe)}">Copy</button><button class="sm" data-act="folder">Open folder</button></div>
+    <div class="row"><span class="lbl">PATH</span><span class="${ps.c}">${esc(ps.t)}</span><span class="muted">— ${esc(ps.tip)}</span>
+      ${p.runCmd ? `<span class="muted">· command: <code>${esc(p.runCmd)}</code></span>` : '<span class="muted">· no short command for this one - use the full path</span>'}</div>
+    ${p.externallyManaged ? '<div class="row"><span class="lbl"></span><span class="warn">⚠ Managed by your operating system (PEP 668): pip will refuse to change it. Use a virtual environment: <code>python3 -m venv .venv</code></span></div>' : ''}
+    <div class="row"><span class="lbl">Quick tips</span>${cmds.map(([l, c]) => `<span class="muted">${l}:</span><code>${esc(c)}</code><button class="sm" data-copy="${esc(c)}">Copy</button>`).join(' ')}</div>
+    <div class="row"><span class="lbl">Package</span><input type="text" id="qPkg" placeholder="e.g. requests" style="width:200px">
+      <button class="sm" data-q="install">Install</button><button class="sm" data-q="upgrade">Upgrade</button><button class="sm" data-q="uninstall">Uninstall</button>
+      <span class="muted">uses ${esc(b)} -m pip …  (you confirm the command first)</span></div>`;
+  const ni = $('#qPkg'); ni.value = keepVal; if (keepFocus) ni.focus();
+}
+
+/* ---------- plan confirm ---------- */
+let PLAN = null;
+async function review(body) {
+  try {
+    const plan = await api('/api/plan', body);
+    if (!plan.id) return toast((plan.notes || []).join(' ') || 'Nothing to do.');
+    PLAN = plan;
+    $('#planTitle').textContent = plan.title;
+    $('#planSteps').innerHTML = plan.steps.map((s, i) => `<div class="step"><b>${i + 1}. ${esc(s.title)}</b><pre>${esc(s.display)}</pre></div>`).join('');
+    $('#planNotes').innerHTML = (plan.notes || []).map((n) => `<p>ℹ ${esc(n)}</p>`).join('');
+    $('#planOv').classList.add('show');
+  } catch (e) { toast(e.message, 'err'); }
+}
+$('#planNo').onclick = () => { $('#planOv').classList.remove('show'); PLAN = null; };
+$('#planYes').onclick = async () => {
+  const id = PLAN && PLAN.id; $('#planOv').classList.remove('show'); PLAN = null;
+  if (id) try { await api('/api/execute', { id }); } catch (e) { toast(e.message, 'err'); }
+};
+
+/* ---------- install dialog ---------- */
+const IN = { items: [], sel: null, token: 0 };
+function openInstall() {
+  const m = S.managers || {};
+  const win = S.platform === 'win32';
+  const opts = Object.keys(m).map((n) => [n, n + (m[n].path ? '' : ' (not installed)'), !!m[n].path]);
+  opts.push(['direct', win ? 'Direct download (python.org / anaconda.com)' : 'Direct download (Anaconda / Miniconda installers)', true]);
+  $('#iMgr').innerHTML = opts.map(([v, t, ok]) => `<option value="${v}" ${ok ? '' : 'disabled'}>${t}</option>`).join('');
+  $('#iMgr').value = (opts.find((o) => o[2] && o[0] !== 'direct') || ['direct'])[0];
+  $('#instOv').classList.add('show'); loadItems();
+}
+async function loadItems() {
+  const cat = $('#iCat').value, mgr = $('#iMgr').value, t = ++IN.token;
+  IN.items = []; IN.sel = null; drawItems();
+  $('#iVerBox').style.display = mgr === 'winget' ? '' : 'none';
+  $('#iPathBox').style.display = mgr === 'direct' && cat === 'python' ? '' : 'none';
+  $('#iVer').innerHTML = '<option>latest</option>';
+  $('#iCount').innerHTML = '<span class="spin"></span> loading…';
+  try {
+    const r = await api(`/api/list?cat=${cat}&mgr=${mgr}`);
+    if (t !== IN.token) return;
+    IN.items = r.items; drawItems(); $('#iCount').textContent = r.items.length + ' found';
+  } catch (e) { if (t === IN.token) { $('#iCount').textContent = ''; toast(e.message, 'err'); } }
+}
+function drawItems() {
+  const f = $('#iFilter').value.toLowerCase();
+  $('#iList').innerHTML = IN.items.map((i, n) => [i, n]).filter(([i]) => i.label.toLowerCase().includes(f))
+    .map(([i, n]) => `<div class="item ${IN.sel === i ? 'sel' : ''}" data-i="${n}">${esc(i.label)}</div>`).join('');
+}
+$('#iCat').onchange = loadItems; $('#iMgr').onchange = loadItems; $('#iFilter').oninput = drawItems;
+$('#iList').onclick = async (e) => {
+  const el = e.target.closest('.item'); if (!el) return;
+  IN.sel = IN.items[+el.dataset.i]; drawItems();
+  if ($('#iMgr').value === 'winget') {
+    const t = IN.token;
+    const r = await api('/api/winget-versions?id=' + encodeURIComponent(IN.sel.id)).catch(() => ({ versions: [] }));
+    if (t === IN.token) $('#iVer').innerHTML = '<option>latest</option>' + r.versions.map((v) => `<option>${esc(v)}</option>`).join('');
+  }
+};
+$('#iClose').onclick = () => $('#instOv').classList.remove('show');
+$('#iGo').onclick = () => {
+  if (!IN.sel) return toast('Pick a version from the list first.', 'err');
+  const mgr = $('#iMgr').value, v = $('#iVer').value;
+  $('#instOv').classList.remove('show');
+  review({ action: 'install', cat: $('#iCat').value, mgr, ref: IN.sel, version: mgr === 'winget' && v !== 'latest' ? v : null, addToPath: $('#iPath').checked });
+};
+
+/* ---------- buttons ---------- */
+$('#bScan').onclick = () => api('/api/scan', { full: true }).catch((e) => toast(e.message, 'err'));
+$('#bCore').onclick = () => selPy() && review({ action: 'core', key: selPy().key });
+$('#bPkgs').onclick = () => selPy() && review({ action: 'pkgs', key: selPy().key });
+$('#bOne').onclick = () => selPkg() && review({ action: 'pkgs', key: selPy().key, only: selPkg() });
+$('#bAll').onclick = () => review({ action: 'all' });
+$('#bPath').onclick = () => selPy() && review({ action: 'path', key: selPy().key });
+$('#bInst').onclick = openInstall;
+
+document.addEventListener('click', async (e) => {
+  const mgr = e.target.closest('[data-mgr]');
+  if (mgr) {
+    if (mgr.dataset.mgr === 'scoop') return review({ action: 'manager', name: 'scoop' });
+    const direct = confirm('Install winget directly from Microsoft?\n\nOK = direct (recommended)\nCancel = install it through scoop');
+    return review({ action: 'manager', name: 'winget', method: direct ? 'direct' : 'scoop' });
+  }
+  const c = e.target.closest('[data-copy]'); if (c) return copy(c.dataset.copy);
+  const q = e.target.closest('[data-q]');
+  if (q) {
+    const pkg = ($('#qPkg').value || '').trim(), p = selPy();
+    if (!pkg) return toast('Type a package name first.', 'err');
+    const args = { install: ['install', pkg], upgrade: ['install', '--upgrade', pkg], uninstall: ['uninstall', '-y', pkg] }[q.dataset.q];
+    return review({ action: 'pip', key: p.key, args });
+  }
+  if (e.target.closest('[data-act="folder"]')) return api('/api/open', { key: selPy().key }).catch((x) => toast(x.message, 'err'));
+  const row = e.target.closest('#tb tr[data-key]');
+  if (row) {
+    const k = row.dataset.key;
+    if (row.classList.contains('py')) { OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); }
+    SEL = k; render();
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.ov').forEach((o) => o.classList.remove('show')); });
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+name: Release binaries
+# Push a tag such as v1.0.0 to build the Windows / macOS / Linux binaries and attach them to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            targets: node22-linux-x64,node22-linux-arm64
+          - os: windows-latest
+            targets: node22-win-x64
+          - os: macos-latest
+            targets: node22-macos-arm64,node22-macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build with pkg
+        run: npx --yes @yao-pkg/pkg . --no-bytecode --targets ${{ matrix.targets }} --out-path dist
+      - name: Ad-hoc sign macOS binaries
+        if: runner.os == 'macOS'
+        run: for f in dist/*macos*; do codesign --force --sign - "$f"; done
+      - name: Package (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd dist
+          for f in python-version-manager-*; do chmod +x "$f"; tar -czf "$f.tar.gz" "$f" && rm "$f"; done
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/python-version-manager-win-x64.exe -DestinationPath dist/python-version-manager-win-x64.zip
+          Remove-Item dist/python-version-manager-win-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.os }}
+          path: dist/*
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: cd artifacts && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: artifacts/*
+          generate_release_notes: true

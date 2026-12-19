@@ -1,0 +1,65 @@
+{
+  "name": "python-version-manager",
+  "version": "1.0.0",
+  "description": "Find, check, install and update every Python, Anaconda and Miniconda on your machine - with PATH checks, quick tips and a live terminal.",
+  "main": "server.js",
+  "bin": {
+    "python-version-manager": "server.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.js",
+    "build": "npx --yes @yao-pkg/pkg . --no-bytecode --out-path dist",
+    "build:win": "npx --yes @yao-pkg/pkg . --no-bytecode --targets node22-win-x64 --out-path dist",
+    "build:linux": "npx --yes @yao-pkg/pkg . --no-bytecode --targets node22-linux-x64,node22-linux-arm64 --out-path dist",
+    "build:mac": "npx --yes @yao-pkg/pkg . --no-bytecode --targets node22-macos-x64,node22-macos-arm64 --out-path dist"
+  },
+  "pkg": {
+    "assets": [
+      "public/**/*"
+    ],
+    "targets": [
+      "node22-win-x64",
+      "node22-macos-x64",
+      "node22-macos-arm64",
+      "node22-linux-x64",
+      "node22-linux-arm64"
+    ],
+    "outputPath": "dist"
+  },
+  "files": [
+    "server.js",
+    "public/",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "python",
+    "version-manager",
+    "pip",
+    "conda",
+    "miniconda",
+    "anaconda",
+    "winget",
+    "scoop",
+    "pyenv",
+    "homebrew",
+    "path",
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "author": "nissay87 (https://github.com/nissay87)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nissay87/python-version-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nissay87/python-version-manager/issues"
+  },
+  "homepage": "https://nissay87.github.io/python-version-manager/"
+}
