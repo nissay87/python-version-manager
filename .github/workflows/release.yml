@@ -1,60 +1,98 @@
 name: Release binaries
-# Push a tag such as v1.0.0 to build the Windows / macOS / Linux binaries and attach them to a GitHub Release.
+# Push a tag such as v1.0.0 to build the Windows / macOS / Linux binaries
+# and attach them to a GitHub Release.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
+    name: build ${{ matrix.name }}
     strategy:
+      fail-fast: false            # one failing platform must not cancel the others
       matrix:
         include:
-          - os: ubuntu-latest
-            targets: node22-linux-x64,node22-linux-arm64
-          - os: windows-latest
-            targets: node22-win-x64
-          - os: macos-latest
-            targets: node22-macos-arm64,node22-macos-x64
+          - { name: win-x64,     os: windows-latest, target: node22-win-x64,     ext: ".exe" }
+          - { name: linux-x64,   os: ubuntu-latest,  target: node22-linux-x64,   ext: "" }
+          - { name: linux-arm64, os: ubuntu-latest,  target: node22-linux-arm64, ext: "" }
+          - { name: macos-arm64, os: macos-latest,   target: node22-macos-arm64, ext: "" }
+          - { name: macos-x64,   os: macos-latest,   target: node22-macos-x64,   ext: "" }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Build with pkg
-        run: npx --yes @yao-pkg/pkg . --no-bytecode --targets ${{ matrix.targets }} --out-path dist
-      - name: Ad-hoc sign macOS binaries
+        with:
+          node-version: 22
+
+      - name: Build with pkg (single target)
+        run: |
+          set -eux
+          rm -rf raw dist && mkdir -p raw dist
+          npx --yes @yao-pkg/pkg . --no-bytecode --targets "${{ matrix.target }}" --out-path raw
+          ls -la raw
+          # a single-target build is written as "python-version-manager" (+ .exe on Windows)
+          src="$(ls raw | head -n 1)"
+          test -n "$src" || { echo "::error::pkg produced no file for ${{ matrix.target }}"; exit 1; }
+          cp "raw/$src" "dist/python-version-manager-${{ matrix.name }}${{ matrix.ext }}"
+          ls -la dist
+
+      - name: Ad-hoc sign (macOS)
         if: runner.os == 'macOS'
-        run: for f in dist/*macos*; do codesign --force --sign - "$f"; done
+        run: |
+          set -eux
+          codesign --force --sign - "dist/python-version-manager-${{ matrix.name }}"
+          codesign -dv "dist/python-version-manager-${{ matrix.name }}" || true
+
       - name: Package (macOS / Linux)
         if: runner.os != 'Windows'
-        shell: bash
         run: |
+          set -eux
           cd dist
-          for f in python-version-manager-*; do chmod +x "$f"; tar -czf "$f.tar.gz" "$f" && rm "$f"; done
+          f="python-version-manager-${{ matrix.name }}"
+          chmod +x "$f"
+          tar -czf "$f.tar.gz" "$f"
+          rm "$f"
+          ls -la
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/python-version-manager-win-x64.exe -DestinationPath dist/python-version-manager-win-x64.zip
-          Remove-Item dist/python-version-manager-win-x64.exe
+          Compress-Archive -Path "dist/python-version-manager-${{ matrix.name }}.exe" -DestinationPath "dist/python-version-manager-${{ matrix.name }}.zip"
+          Remove-Item "dist/python-version-manager-${{ matrix.name }}.exe"
+          Get-ChildItem dist
+
       - uses: actions/upload-artifact@v4
         with:
-          name: bin-${{ matrix.os }}
+          name: bin-${{ matrix.name }}
           path: dist/*
+          if-no-files-found: error
+
   release:
     needs: build
+    # publish whatever was built, even if one platform failed
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: bin-*
           merge-multiple: true
       - name: Checksums
-        run: cd artifacts && sha256sum * > SHA256SUMS.txt
+        run: |
+          cd artifacts
+          ls -la
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: artifacts/*
           generate_release_notes: true
